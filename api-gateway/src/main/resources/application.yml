@@ -1,0 +1,98 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  mvc:
+    problemdetails:
+      enabled: true
+  http:
+    clients:
+      connect-timeout: 2s
+      read-timeout: 10s
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${AUTH_SERVICE_URL:http://localhost:8081}/.well-known/jwks.json
+          issuer-uri: ${JWT_ISSUER:https://exam-platform.local}
+          audiences: exam-platform
+          authorities-claim-name: roles
+          authority-prefix: ROLE_
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          routes:
+            - id: auth-service
+              uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/auth/**
+            - id: exam-service
+              uri: ${EXAM_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/exams/**
+            - id: attempt-service
+              uri: ${ATTEMPT_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/attempts/**
+            - id: result-service
+              uri: ${RESULT_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/results/**
+            # OpenAPI documents, so that one Swagger UI shows all services
+            - id: auth-docs
+              uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/docs/auth/v3/api-docs
+              filters:
+                - StripPrefix=2
+            - id: exam-docs
+              uri: ${EXAM_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/docs/exam/v3/api-docs
+              filters:
+                - StripPrefix=2
+            - id: attempt-docs
+              uri: ${ATTEMPT_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/docs/attempt/v3/api-docs
+              filters:
+                - StripPrefix=2
+            - id: result-docs
+              uri: ${RESULT_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/docs/result/v3/api-docs
+              filters:
+                - StripPrefix=2
+
+springdoc:
+  swagger-ui:
+    urls:
+      - name: auth-service
+        url: /docs/auth/v3/api-docs
+      - name: exam-service
+        url: /docs/exam/v3/api-docs
+      - name: attempt-service
+        url: /docs/attempt/v3/api-docs
+      - name: result-service
+        url: /docs/result/v3/api-docs
+
+management:
+  server:
+    port: 9080 # port 8080 is public, so metrics and health use a separate internal port
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
