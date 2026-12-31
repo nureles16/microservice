@@ -41,6 +41,11 @@ login() {
     TOKEN="$(field accessToken)"
 }
 
+# Another program could be using this port. Check before sending a password to it.
+call GET /api/auth/me ""
+[ "$STATUS" = 401 ] && grep -q 'A valid access token is required' <<<"$BODY" \
+    || fail "$BASE_URL is not the exam-platform gateway. Is it running? Is GATEWAY_PORT right?"
+
 step "1. Admin creates a teacher"
 login "$ADMIN_EMAIL" "$ADMIN_PASSWORD"; ADMIN="$TOKEN"
 TEACHER_EMAIL="teacher-$RUN_ID@demo.local"
