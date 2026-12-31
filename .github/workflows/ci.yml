@@ -53,6 +53,7 @@ jobs:
       - run: ./scripts/generate-keys.sh
       - run: docker compose up --build --detach --wait --wait-timeout 300
       - run: ./scripts/demo.sh
+      - run: ./scripts/check-monitoring.sh
       - name: Show logs
         if: failure()
         run: docker compose logs --tail 200
