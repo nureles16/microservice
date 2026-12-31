@@ -22,6 +22,7 @@
         <module>auth-service</module>
         <module>exam-service</module>
         <module>attempt-service</module>
+        <module>result-service</module>
     </modules>
 
     <properties>
