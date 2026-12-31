@@ -1,0 +1,167 @@
+# Start: ./scripts/generate-keys.sh && docker compose up --build
+name: exam-platform
+
+x-service: &service
+  restart: unless-stopped
+  mem_limit: 420m
+  security_opt: ["no-new-privileges:true"]
+
+x-healthcheck: &healthcheck
+  interval: 5s
+  timeout: 3s
+  retries: 12
+  start_period: 90s
+
+x-needs-kafka: &needs-kafka
+  postgres:
+    condition: service_healthy
+  kafka:
+    condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/generate-keys.sh first}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD}
+      EXAM_DB_PASSWORD: ${EXAM_DB_PASSWORD}
+      ATTEMPT_DB_PASSWORD: ${ATTEMPT_DB_PASSWORD}
+      RESULT_DB_PASSWORD: ${RESULT_DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./deploy/postgres/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh:ro
+    healthcheck:
+      # -h localhost: during the first start the init server listens only on a socket and is not ready yet
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "localhost"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  kafka:
+    image: apache/kafka:4.2.0
+    restart: unless-stopped
+    mem_limit: 600m
+    environment:
+      # KRaft mode: one node is broker and controller, no ZooKeeper
+      CLUSTER_ID: ZXhhbS1wbGF0Zm9ybS0wMQ
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false" # the services create their topics
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx256m
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "9092"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  auth-service:
+    <<: *service
+    image: exam-platform/auth-service:local
+    build:
+      context: .
+      args: {MODULE: auth-service}
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/auth_db
+      DB_USERNAME: auth_user
+      DB_PASSWORD: ${AUTH_DB_PASSWORD}
+      JWT_PRIVATE_KEY: file:/run/secrets/jwt-private-key
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+    secrets: [jwt-private-key]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:8081/actuator/health/readiness"]
+
+  exam-service:
+    <<: *service
+    image: exam-platform/exam-service:local
+    build:
+      context: .
+      args: {MODULE: exam-service}
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/exam_db?logServerErrorDetail=false
+      DB_USERNAME: exam_user
+      DB_PASSWORD: ${EXAM_DB_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      AUTH_SERVICE_URL: http://auth-service:8081
+    depends_on: *needs-kafka
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:8082/actuator/health/readiness"]
+
+  attempt-service:
+    <<: *service
+    image: exam-platform/attempt-service:local
+    build:
+      context: .
+      args: {MODULE: attempt-service}
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/attempt_db?logServerErrorDetail=false
+      DB_USERNAME: attempt_user
+      DB_PASSWORD: ${ATTEMPT_DB_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      AUTH_SERVICE_URL: http://auth-service:8081
+    depends_on: *needs-kafka
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:8083/actuator/health/readiness"]
+
+  result-service:
+    <<: *service
+    image: exam-platform/result-service:local
+    build:
+      context: .
+      args: {MODULE: result-service}
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/result_db?logServerErrorDetail=false
+      DB_USERNAME: result_user
+      DB_PASSWORD: ${RESULT_DB_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      AUTH_SERVICE_URL: http://auth-service:8081
+    depends_on: *needs-kafka
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:8084/actuator/health/readiness"]
+
+  # The only service that is reachable from outside
+  api-gateway:
+    <<: *service
+    image: exam-platform/api-gateway:local
+    build:
+      context: .
+      args: {MODULE: api-gateway}
+    environment:
+      AUTH_SERVICE_URL: http://auth-service:8081
+      EXAM_SERVICE_URL: http://exam-service:8082
+      ATTEMPT_SERVICE_URL: http://attempt-service:8083
+      RESULT_SERVICE_URL: http://result-service:8084
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:9080/actuator/health/readiness"]
+
+secrets:
+  jwt-private-key:
+    file: ./keys/jwt-private.pem
+
+volumes:
+  postgres-data:
+  kafka-data:
