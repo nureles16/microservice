@@ -1,0 +1,62 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: attempt-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/attempt_db?logServerErrorDetail=false}
+    username: ${DB_USERNAME:attempt_user}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: attempt-service
+      auto-offset-reset: earliest # a new consumer group must also read exams published earlier
+    producer:
+      acks: all
+      properties:
+        # The outbox retries anyway, so a send must fail fast instead of blocking for minutes
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+  mvc:
+    problemdetails:
+      enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${AUTH_SERVICE_URL:http://localhost:8081}/.well-known/jwks.json
+          issuer-uri: ${JWT_ISSUER:https://exam-platform.local}
+          audiences: exam-platform
+          authorities-claim-name: roles
+          authority-prefix: ROLE_
+
+app:
+  outbox:
+    poll-interval: 1s
+  expiry:
+    poll-interval: 5s
+  kafka:
+    retry-interval: 1s # then 2s, then 4s, then the dead-letter topic
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true

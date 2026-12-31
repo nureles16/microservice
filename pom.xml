@@ -21,6 +21,7 @@
         <module>api-gateway</module>
         <module>auth-service</module>
         <module>exam-service</module>
+        <module>attempt-service</module>
     </modules>
 
     <properties>
