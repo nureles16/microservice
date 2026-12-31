@@ -1,0 +1,125 @@
+{
+  "uid": "exam-platform",
+  "title": "Exam Platform",
+  "tags": ["exam-platform"],
+  "schemaVersion": 39,
+  "timezone": "browser",
+  "refresh": "10s",
+  "time": {"from": "now-30m", "to": "now"},
+  "templating": {
+    "list": [
+      {
+        "name": "application",
+        "label": "Service",
+        "type": "query",
+        "datasource": {"type": "prometheus", "uid": "prometheus"},
+        "query": {"query": "label_values(jvm_memory_used_bytes, application)", "refId": "application"},
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {"text": "All", "value": "$__all"}
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Services up",
+      "type": "stat",
+      "gridPos": {"x": 0, "y": 0, "w": 24, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"refId": "A", "expr": "up{job=\"services\"}", "legendFormat": "{{instance}}"}],
+      "options": {"colorMode": "background", "graphMode": "none", "textMode": "value_and_name"},
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [{"type": "value", "options": {"0": {"text": "DOWN"}, "1": {"text": "UP"}}}],
+          "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "green", "value": 1}]}
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "title": "Request rate",
+      "description": "Requests per second, without health checks and metrics",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 4, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{
+        "refId": "A",
+        "expr": "sum by (application) (rate(http_server_requests_seconds_count{application=~\"$application\", uri!~\"/actuator.*\"}[1m]))",
+        "legendFormat": "{{application}}"
+      }],
+      "fieldConfig": {"defaults": {"unit": "reqps", "min": 0}, "overrides": []}
+    },
+    {
+      "id": 3,
+      "title": "Errors",
+      "description": "4xx: the client made a mistake. 5xx: the service has a problem.",
+      "type": "timeseries",
+      "gridPos": {"x": 12, "y": 4, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{
+        "refId": "A",
+        "expr": "sum by (application, outcome) (rate(http_server_requests_seconds_count{application=~\"$application\", outcome=~\"CLIENT_ERROR|SERVER_ERROR\", uri!~\"/actuator.*\"}[1m]))",
+        "legendFormat": "{{application}} {{outcome}}"
+      }],
+      "fieldConfig": {"defaults": {"unit": "reqps", "min": 0}, "overrides": []}
+    },
+    {
+      "id": 4,
+      "title": "Latency (95th percentile)",
+      "description": "95% of requests are faster than this",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 12, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{
+        "refId": "A",
+        "expr": "histogram_quantile(0.95, sum by (application, le) (rate(http_server_requests_seconds_bucket{application=~\"$application\", uri!~\"/actuator.*\"}[5m])))",
+        "legendFormat": "{{application}}"
+      }],
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []}
+    },
+    {
+      "id": 5,
+      "title": "Kafka consumer lag",
+      "description": "Messages that are waiting to be processed. It should return to zero.",
+      "type": "timeseries",
+      "gridPos": {"x": 12, "y": 12, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{
+        "refId": "A",
+        "expr": "sum by (application, topic) (kafka_consumer_fetch_manager_records_lag{application=~\"$application\"})",
+        "legendFormat": "{{application}} {{topic}}"
+      }],
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0, "decimals": 0}, "overrides": []}
+    },
+    {
+      "id": 6,
+      "title": "JVM heap memory used",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 20, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{
+        "refId": "A",
+        "expr": "sum by (application, instance) (jvm_memory_used_bytes{application=~\"$application\", area=\"heap\"})",
+        "legendFormat": "{{application}} {{instance}}"
+      }],
+      "fieldConfig": {"defaults": {"unit": "bytes", "min": 0}, "overrides": []}
+    },
+    {
+      "id": 7,
+      "title": "JVM heap used, percent of maximum",
+      "type": "timeseries",
+      "gridPos": {"x": 12, "y": 20, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{
+        "refId": "A",
+        "expr": "sum by (application, instance) (jvm_memory_used_bytes{application=~\"$application\", area=\"heap\"}) / sum by (application, instance) (jvm_memory_max_bytes{application=~\"$application\", area=\"heap\"} > 0)",
+        "legendFormat": "{{application}} {{instance}}"
+      }],
+      "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "max": 1}, "overrides": []}
+    }
+  ]
+}

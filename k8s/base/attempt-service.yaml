@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: attempt-service
+spec:
+  selector:
+    app: attempt-service
+  ports:
+    - name: http
+      port: 8083
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: attempt-service
+  labels:
+    app.kubernetes.io/component: service
+spec:
+  # No replicas field: the autoscaler below controls the number of pods
+  selector:
+    matchLabels:
+      app: attempt-service
+  template:
+    metadata:
+      labels:
+        app: attempt-service
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8083"
+    spec:
+      containers:
+        - name: app
+          image: exam-platform/attempt-service
+          ports:
+            - name: management
+              containerPort: 8083
+          env:
+            - name: DB_URL
+              value: jdbc:postgresql://postgres:5432/attempt_db?logServerErrorDetail=false
+            - name: DB_USERNAME
+              value: attempt_user
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: database-passwords
+                  key: ATTEMPT_DB_PASSWORD
+---
+# Many students start and answer at the same time, so this service gets the load peaks
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: attempt-service
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: attempt-service
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: AverageValue
+          averageValue: 300m
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30 # ignores the short CPU peak of a starting JVM
+    scaleDown:
+      stabilizationWindowSeconds: 120

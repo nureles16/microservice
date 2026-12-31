@@ -1,0 +1,11 @@
+# Service discovery is plain Kubernetes DNS: a Service name is a host name.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  AUTH_SERVICE_URL: http://auth-service:8081
+  EXAM_SERVICE_URL: http://exam-service:8082
+  ATTEMPT_SERVICE_URL: http://attempt-service:8083
+  RESULT_SERVICE_URL: http://result-service:8084

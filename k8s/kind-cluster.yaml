@@ -1,0 +1,9 @@
+# The gateway is at http://localhost:8088 and Grafana at http://localhost:3001
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: exam-platform
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - {containerPort: 30080, hostPort: 8088, listenAddress: 127.0.0.1}
+      - {containerPort: 30300, hostPort: 3001, listenAddress: 127.0.0.1}
