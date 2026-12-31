@@ -2,6 +2,7 @@ package com.examplatform.auth;
 
 import java.security.KeyPairGenerator;
 import java.util.Base64;
+import java.util.Map;
 
 import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.Test;
@@ -38,7 +39,8 @@ class AuthServiceIT {
         @Bean
         @ServiceConnection
         PostgreSQLContainer postgres() {
-            return new PostgreSQLContainer("postgres:17-alpine");
+            return new PostgreSQLContainer("postgres:17-alpine")
+                    .withTmpFs(Map.of("/var/lib/postgresql/data", "rw"));
         }
     }
 
